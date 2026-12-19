@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+             data.region is string && data.region.size() >= 2 && data.region.size() <= 60 &&
+             data.language in ['EN', 'SW', 'SIMPLE', 'SHENG', 'FR', 'HA', 'AM', 'ES', 'AR', 'HI', 'ZH', 'PT', 'OTHER'] &&
+             data.dailyChecksUsed is int && data.dailyChecksUsed >= 0 && data.dailyChecksUsed <= 1000 &&
+             data.lastCheckDay is string && data.lastCheckDay.size() >= 8 && data.lastCheckDay.size() <= 16 &&
+             data.testUnlimitedEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidScanRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.contentHash is string && data.contentHash.size() >= 8 && data.contentHash.size() <= 128 &&
+             data.mediaType in ['PHOTO', 'VIDEO', 'AUDIO', 'TEXT', 'DOCUMENT', 'MPESA_SCREENSHOT', 'LINK', 'PHONE_NUMBER'] &&
+             data.inputLabel is string && data.inputLabel.size() >= 1 && data.inputLabel.size() <= 160 &&
+             data.verdict in ['REAL', 'AI_FAKE', 'SCAM_ALERT', 'SUSPICIOUS'] &&
+             data.aiProbability is int && data.aiProbability >= 0 && data.aiProbability <= 100 &&
+             data.confidenceScore is int && data.confidenceScore >= 0 && data.confidenceScore <= 100 &&
+             data.reasons is list && data.reasons.size() <= 12 && (data.reasons.size() == 0 || data.reasons[0] is string) &&
+             data.africanSignsMatched is list && data.africanSignsMatched.size() <= 36 && (data.africanSignsMatched.size() == 0 || data.africanSignsMatched[0] is string) &&
+             data.metadataSummary is string && data.metadataSummary.size() <= 800 &&
+             data.watermarkStatus is string && data.watermarkStatus.size() <= 240 &&
+             data.language is string && data.language.size() >= 2 && data.language.size() <= 16 &&
+             data.reportedWrong is bool &&
+             data.humanReviewRequested is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCommunityWarning(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.contentHash is string && data.contentHash.size() >= 8 && data.contentHash.size() <= 128 &&
+             data.scamCategory in ['FAKE_MPESA', 'FAKE_JOB', 'FAKE_LOAN', 'FAKE_GIVEAWAY', 'FAKE_NEWS', 'FAKE_PASTOR', 'FAKE_CELEBRITY', 'AI_DEEPFAKE'] &&
+             data.country is string && data.country.size() >= 2 && data.country.size() <= 60 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 400 &&
+             data.reportCount is int && data.reportCount >= 1 && data.reportCount <= 1000000 &&
+             data.isPublicWarning is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHumanReviewTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.scanId is string && data.scanId.size() >= 1 && data.scanId.size() <= 128 &&
+             data.contentHash is string && data.contentHash.size() >= 8 && data.contentHash.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 500 &&
+             data.status in ['PENDING', 'REVIEWED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'region', 'language', 'dailyChecksUsed', 'lastCheckDay', 'testUnlimitedEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'phoneNumber', 'region', 'language', 'dailyChecksUsed', 'lastCheckDay', 'testUnlimitedEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'region', 'language', 'dailyChecksUsed', 'lastCheckDay', 'testUnlimitedEnabled', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /scans/{scanId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(scanId) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'contentHash', 'mediaType', 'inputLabel', 'verdict', 'aiProbability', 'confidenceScore', 'reasons', 'africanSignsMatched', 'metadataSummary', 'watermarkStatus', 'language', 'reportedWrong', 'humanReviewRequested', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'contentHash', 'mediaType', 'inputLabel', 'verdict', 'aiProbability', 'confidenceScore', 'reasons', 'africanSignsMatched', 'metadataSummary', 'watermarkStatus', 'language', 'reportedWrong', 'humanReviewRequested', 'createdAt', 'updatedAt']) &&
+                         isValidScanRecord(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(scanId) &&
+                         isValidScanRecord(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['reportedWrong', 'humanReviewRequested', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(scanId);
+      }
+
+      match /human_reviews/{reviewId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(reviewId) &&
+                         incoming().userId == userId &&
+                         incoming().status == 'PENDING' &&
+                         incoming().keys().hasAll(['userId', 'scanId', 'contentHash', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'scanId', 'contentHash', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidHumanReviewTicket(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(reviewId);
+      }
+    }
+
+    match /community_warnings/{warningId} {
+      allow get: if isSignedIn() && isValidId(warningId);
+      allow list: if isSignedIn() && existing().isPublicWarning == true;
+      allow create: if isSignedIn() &&
+                       isValidId(warningId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().reportCount == 1 &&
+                       incoming().isPublicWarning == true &&
+                       incoming().keys().hasAll(['userId', 'contentHash', 'scamCategory', 'country', 'title', 'summary', 'reportCount', 'isPublicWarning', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'contentHash', 'scamCategory', 'country', 'title', 'summary', 'reportCount', 'isPublicWarning', 'createdAt', 'updatedAt']) &&
+                       isValidCommunityWarning(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(warningId) &&
+                       isValidCommunityWarning(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().contentHash == existing().contentHash &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           incoming().reportCount == existing().reportCount + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['scamCategory', 'country', 'title', 'summary', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(warningId) && existing().userId == request.auth.uid;
+    }
+  }
+}

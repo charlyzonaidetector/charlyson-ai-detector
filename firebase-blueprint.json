@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user forensic profile, preferred language, region, and daily check quota.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "phoneNumber": { "type": "string", "description": "Optional WhatsApp/phone number for bot alerts" },
+        "region": { "type": "string", "description": "Country or region (e.g., Kenya, Nigeria, Global)" },
+        "language": { "type": "string", "description": "Preferred UI & voice language code" },
+        "dailyChecksUsed": { "type": "integer", "description": "Number of checks used on lastCheckDay" },
+        "lastCheckDay": { "type": "string", "description": "UTC date string YYYY-MM-DD" },
+        "testUnlimitedEnabled": { "type": "boolean", "description": "Test mode unlimited checks flag" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "region", "language", "dailyChecksUsed", "lastCheckDay", "testUnlimitedEnabled", "createdAt", "updatedAt"]
+    },
+    "ScanRecord": {
+      "title": "ScanRecord",
+      "description": "Privacy-safe forensic scan summary (original media is never stored).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "contentHash": { "type": "string", "description": "SHA-256 hash of analyzed content" },
+        "mediaType": { "type": "string", "enum": ["PHOTO", "VIDEO", "AUDIO", "TEXT", "DOCUMENT", "MPESA_SCREENSHOT", "LINK"] },
+        "inputLabel": { "type": "string", "description": "Short label of checked item" },
+        "verdict": { "type": "string", "enum": ["REAL", "AI_FAKE", "SCAM_ALERT", "SUSPICIOUS"] },
+        "aiProbability": { "type": "integer", "description": "Percentage likelihood of AI/Fake (0-100)" },
+        "confidenceScore": { "type": "integer", "description": "Forensic engine confidence (0-100)" },
+        "reasons": { "type": "array", "description": "Top forensic reasons" },
+        "africanSignsMatched": { "type": "array", "description": "Matched African & Global forensic signs" },
+        "metadataSummary": { "type": "string", "description": "Extracted EXIF/camera/timestamp metadata" },
+        "watermarkStatus": { "type": "string", "description": "C2PA and SynthID watermark check result" },
+        "language": { "type": "string", "description": "Language of the explanation" },
+        "reportedWrong": { "type": "boolean", "description": "Whether user flagged verdict as wrong" },
+        "humanReviewRequested": { "type": "boolean", "description": "Whether human expert review was requested" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "contentHash", "mediaType", "inputLabel", "verdict", "aiProbability", "confidenceScore", "reasons", "africanSignsMatched", "metadataSummary", "watermarkStatus", "language", "reportedWrong", "humanReviewRequested", "createdAt", "updatedAt"]
+    },
+    "CommunityWarning": {
+      "title": "CommunityWarning",
+      "description": "Shared Africa & World community scam warning entry keyed by content signature.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Original reporter UID" },
+        "contentHash": { "type": "string", "description": "Normalized hash of reported scam/file" },
+        "scamCategory": { "type": "string", "enum": ["FAKE_MPESA", "FAKE_JOB", "FAKE_LOAN", "FAKE_GIVEAWAY", "FAKE_NEWS", "FAKE_PASTOR", "FAKE_CELEBRITY", "AI_DEEPFAKE"] },
+        "country": { "type": "string", "description": "Target country or Global" },
+        "title": { "type": "string", "description": "Short scam warning title" },
+        "summary": { "type": "string", "description": "Warning description for community" },
+        "reportCount": { "type": "integer", "description": "Total community confirmations" },
+        "isPublicWarning": { "type": "boolean", "description": "Indicates active community warning" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "contentHash", "scamCategory", "country", "title", "summary", "reportCount", "isPublicWarning", "createdAt", "updatedAt"]
+    },
+    "HumanReviewTicket": {
+      "title": "HumanReviewTicket",
+      "description": "User-submitted request for human forensic specialist review on hard cases.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "scanId": { "type": "string", "description": "Related scan document ID" },
+        "contentHash": { "type": "string", "description": "Content SHA-256 hash" },
+        "reason": { "type": "string", "description": "User note explaining why verdict looks wrong" },
+        "status": { "type": "string", "enum": ["PENDING", "REVIEWED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "scanId", "contentHash", "reason", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user forensic profile and quota record."
+    },
+    "/users/{userId}/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanRecord" },
+      "description": "User's private forensic scan history."
+    },
+    "/users/{userId}/human_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/HumanReviewTicket" },
+      "description": "User's submitted human review escalation tickets."
+    },
+    "/community_warnings/{warningId}": {
+      "schema": { "$ref": "#/entities/CommunityWarning" },
+      "description": "Shared Africa & World community scam alerts."
+    }
+  }
+}

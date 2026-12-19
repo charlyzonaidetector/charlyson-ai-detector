@@ -1,0 +1,6 @@
+{
+  "name": "Charlyzon AI Detector",
+  "description": "Forensic AI & scam detector for photos, videos, voice notes, documents, M-Pesa/bank screenshots, and links with Africa & World scam databases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
